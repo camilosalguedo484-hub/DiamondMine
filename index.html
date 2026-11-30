@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101426">
+<title>Diamond Mines</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101426;color:white;font-family:Arial,sans-serif;padding:18px}
+header{text-align:center;margin-bottom:22px}
+h1{color:#55e5ff;margin:8px}
+p{color:#aab5d0}
+.panel{background:#1b2540;border-radius:16px;padding:16px;margin:14px 0}
+select,input,button{padding:12px;border:0;border-radius:9px;font-size:15px}
+select,input{background:#101a30;color:white;max-width:100%}
+button{background:#16b9d4;color:#071522;font-weight:bold;cursor:pointer}
+button.secondary{background:#34415f;color:white}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:18px auto;max-width:360px}
+.cell{aspect-ratio:1;background:#34415f;border:2px solid #526386;border-radius:12px;font-size:clamp(22px,7vw,34px);display:grid;place-items:center;cursor:pointer;user-select:none}
+.cell.open{background:#123b55;border-color:#32dafa}
+.cell.locked{border:3px solid #ffc94d}
+.saved{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#101a30;padding:10px;border-radius:10px;margin:8px 0}
+.saved button{padding:8px}
+.small{font-size:12px;color:#aab5d0}
+</style>
+</head>
+<body>
+<header>
+<h1>💎 DIAMOND MINES 💎</h1>
+<p>Tu colección de tableros</p>
+</header>
+
+<section class="panel">
+<h3>🎮 Seleccionar tablero</h3>
+<div class="controls">
+<select id="boardNumber"></select>
+<button onclick="newBoard()">Abrir tablero</button>
+</div>
+<p class="small">100 tableros disponibles · 5 filas × 5 columnas</p>
+</section>
+
+<section class="panel">
+<h3 id="boardTitle">Tablero 1</h3>
+<p>Presiona una 💣 para convertirla en 💎.</p>
+<div class="grid" id="grid"></div>
+<div class="controls">
+<button onclick="lockDiamonds()">🔒 Bloquear diamantes</button>
+<button class="secondary" onclick="unlockDiamonds()">🔓 Desbloquear</button>
+<button class="secondary" onclick="resetBoard()">Reiniciar</button>
+</div>
+</section>
+
+<section class="panel">
+<h3>💾 Guardar juego</h3>
+<input id="gameName" placeholder="Nombre del juego" maxlength="30">
+<select id="gameIcon">
+<option>💎</option><option>🏆</option><option>⭐</option>
+<option>🔥</option><option>👑</option><option>🎯</option>
+</select>
+<button onclick="saveGame()">Guardar tablero</button>
+</section>
+
+<section class="panel">
+<h3>📁 Juegos guardados</h3>
+<div id="savedGames"></div>
+</section>
+
+<script>
+const KEY="diamond_mines_v1";
+let data=JSON.parse(localStorage.getItem(KEY)||"{}");
+let current=1;
+let boards=data.boards||{};
+let saved=data.saved||[];
+
+function persist(){
+data={boards,saved};
+localStorage.setItem(KEY,JSON.stringify(data));
+}
+
+function getBoard(n){
+if(!boards[n]){
+boards[n]=Array.from({length:25},()=>({open:false,locked:false}));
+}
+return boards[n];
+}
+
+const selector=document.getElementById("boardNumber");
+for(let i=1;i<=100;i++){
+let option=document.createElement("option");
+option.value=i;
+option.textContent="Tablero "+i;
+selector.appendChild(option);
+}
+
+function render(){
+selector.value=current;
+document.getElementById("boardTitle").textContent="Tablero "+current;
+const grid=document.getElementById("grid");
+grid.innerHTML="";
+getBoard(current).forEach((cell,index)=>{
+let el=document.createElement("button");
+el.className="cell"+(cell.open?" open":"")+(cell.locked?" locked":"");
+el.textContent=cell.open?"💎":"💣";
+el.title=cell.locked?"Bloqueado":"Presiona para cambiar";
+el.onclick=()=>{
+if(cell.locked)return;
+cell.open=!cell.open;
+persist();
+render();
+};
+grid.appendChild(el);
+});
+renderSaved();
+}
+
+function newBoard(){
+current=Number(selector.value);
+render();
+}
+
+function resetBoard(){
+boards[current]=Array.from({length:25},()=>({open:false,locked:false}));
+persist();
+render();
+}
+
+function lockDiamonds(){
+getBoard(current).forEach(c=>{if(c.open)c.locked=true});
+persist();render();
+}
+
+function unlockDiamonds(){
+getBoard(current).forEach(c=>c.locked=false);
+persist();render();
+}
+
+function saveGame(){
+let name=document.getElementById("gameName").value.trim();
+if(!name){alert("Escribe un nombre para el juego");return;}
+let icon=document.getElementById("gameIcon").value;
+saved.push({
+id:Date.now(),
+name,icon,board:current,
+cells:JSON.parse(JSON.stringify(getBoard(current)))
+});
+persist();
+document.getElementById("gameName").value="";
+renderSaved();
+alert("¡Juego guardado!");
+}
+
+function loadGame(id){
+let game=saved.find(g=>g.id===id);
+if(!game)return;
+current=game.board;
+boards[current]=JSON.parse(JSON.stringify(game.cells));
+persist();
+render();
+}
+
+function deleteGame(id){
+if(!confirm("¿Eliminar este juego guardado?"))return;
+saved=saved.filter(g=>g.id!==id);
+persist();renderSaved();
+}
+
+function renderSaved(){
+let container=document.getElementById("savedGames");
+container.innerHTML="";
+if(saved.length===0){
+container.innerHTML='<p class="small">Todavía no tienes juegos guardados.</p>';
+return;
+}
+saved.forEach(g=>{
+let item=document.createElement("div");
+item.className="saved";
+let info=document.createElement("div");
+let title=document.createElement("strong");
+title.textContent=g.icon+" "+g.name;
+let detail=document.createElement("div");
+detail.className="small";
+detail.textContent="Tablero "+g.board+" · "+g.cells.filter(c=>c.open).length+" diamantes";
+info.append(title,detail);
+let actions=document.createElement("div");
+let open=document.createElement("button");
+open.textContent="Abrir";
+open.onclick=()=>loadGame(g.id);
+let del=document.createElement("button");
+del.textContent="✕";
+del.className="secondary";
+del.onclick=()=>deleteGame(g.id);
+actions.append(open,del);
+item.append(info,actions);
+container.append(item);
+});
+}
+
+render();
+</script>
+</body>
+</html>
